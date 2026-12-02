@@ -1,0 +1,17 @@
+# Starter kit
+
+Everything here is a starting point. None of it solves a requirement.
+
+| File | Purpose |
+|---|---|
+| `load_fixture.py` | Loads a scenario and expands the compact rows into named-field records (Appendix A.2). |
+| `config/slo.example.yaml` | A configuration template for objectives, exclusions, the burn-rate ladder and safety rules. R1 requires these to live in configuration. |
+
+Your first hour, per Section 4.6 of the statement:
+
+1. `python starter/load_fixture.py A` and read one request, one metric series, one log line and one span.
+2. Put the requests in a table (or your database).
+3. Compute the indicator with the three exclusions, and the value without each one.
+4. Compute the burn rate over a long and a short window, from configuration.
+
+Use any language or framework. Python is used here only because the statement's examples are in Python.

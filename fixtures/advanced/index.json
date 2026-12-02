@@ -1,0 +1,101 @@
+{
+  "seed": 20261203,
+  "scenarios": [
+    {
+      "id": "I",
+      "title": "Two changes at once",
+      "file": "scenario-I.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 32,
+        "otlp_logs": 4,
+        "change_events": 3
+      }
+    },
+    {
+      "id": "J",
+      "title": "Delayed effect",
+      "file": "scenario-J.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 36,
+        "otlp_logs": 4,
+        "change_events": 3
+      }
+    },
+    {
+      "id": "K",
+      "title": "Change outside Git",
+      "file": "scenario-K.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 36,
+        "otlp_logs": 4,
+        "change_events": 3
+      }
+    },
+    {
+      "id": "L",
+      "title": "Cause outside the mesh",
+      "file": "scenario-L.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 36,
+        "otlp_logs": 5,
+        "change_events": 1
+      }
+    },
+    {
+      "id": "M",
+      "title": "Metastable retry storm",
+      "file": "scenario-M.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 32,
+        "otlp_logs": 4,
+        "change_events": 4
+      }
+    },
+    {
+      "id": "N",
+      "title": "Gray failure",
+      "file": "scenario-N.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 36,
+        "otlp_logs": 0,
+        "change_events": 1
+      }
+    },
+    {
+      "id": "O",
+      "title": "Alert storm",
+      "file": "scenario-O.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 32,
+        "otlp_logs": 19,
+        "change_events": 2
+      }
+    },
+    {
+      "id": "P",
+      "title": "Blind spot",
+      "file": "scenario-P.json",
+      "counts": {
+        "counter_series": 15,
+        "points_per_series": 4320,
+        "otlp_spans": 0,
+        "otlp_logs": 0,
+        "change_events": 2
+      }
+    }
+  ]
+}
