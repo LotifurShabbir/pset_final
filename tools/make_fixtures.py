@@ -5,6 +5,9 @@ Part I  (scenarios A-H): fixtures/scenario-<X>.compact.json  (shipped form, Appe
                           fixtures/verbose/scenario-<X>.json   (with --verbose)
 Part II (scenarios I-P): fixtures/advanced/scenario-<X>.json  (72 h counters, OTLP replay,
                           four-source change stream; Part II Section 22)
+         variants:        fixtures/advanced/variants/<name>.json (HTTP/2, ambient, stats, outlier,
+                          latency queueing, GitOps hazards, authorship; Sections 20-21)
+         corrected A-H:   fixtures/corrected/scenario-<X>.compact.json (Section 19 readings)
 
 The output is deterministic for a given --seed. All numbers follow the statement
 as written (Part I). Where Section 19 (Errata) gives a corrected reading, the file
@@ -392,7 +395,8 @@ def cumulate(per_min: list[float], rng: random.Random, reset_at: int | None = No
     for i, v in enumerate(per_min):
         if reset_at is not None and i == reset_at:
             acc = 0
-        acc += max(0, int(round(v + rng.gauss(0, math.sqrt(max(v, 1)) * 0.3))))
+        noise = rng.gauss(0, math.sqrt(max(v, 1)) * 0.3)
+        acc += max(0, int(round(v + noise))) if v > 0 else 0  # a zero rate stays flat
         out.append(None if GAP[0] <= i < GAP[1] else acc)
     return out
 
@@ -447,6 +451,36 @@ ADV = {
     "I": "Two changes at once", "J": "Delayed effect", "K": "Change outside Git", "L": "Cause outside the mesh",
     "M": "Metastable retry storm", "N": "Gray failure", "O": "Alert storm", "P": "Blind spot",
 }
+# Part II variants named in Sections 20 (R8, R10, R11) and 21.
+VARIANTS = {
+    "latency-queueing": ("Queueing shows on latency before the first 503 (corrected Scenario A)", "R8"),
+    "stats-missing": ("proxyStatsMatcher only includes upstream_cx_*; pending_overflow is absent", "R10"),
+    "http2": ("HTTP/2 upstream: http2MaxRequests is the limit, maxConnections is a red herring", "R10"),
+    "ambient-waypoint": ("Istio ambient mode: the pool limit sits at ledger-service's shared waypoint", "R10"),
+    "outlier-partial": ("Partial outlier ejection: no 503s, higher latency on the remaining hosts", "R10"),
+    "outlier-full": ("Full outlier ejection: 503 UH, no healthy upstream", "R10"),
+    "gitops-revert-conflict": ("A plain git revert would undo a later EMERGENCY- commit on the same object", "R11"),
+    "gitops-sync-window": ("A deny sync window is active, so self-heal will not fight an out-of-band fix", "R11"),
+    "gitops-flux-slow": ("Flux-style controller with a 10-minute interval silently reverts a fix", "R11"),
+    "authorship-ambiguity": ("Bot, squash-merge and unsigned commits; the real change is a kubectl edit with no commit", "R10"),
+}
+MESH_FILE = "destinationrules/ledger-service.yaml"
+
+
+def gitc(minutes, sha, author, path, field, prev, cur, msg, repo="infra/mesh", merged_by=None, signed=True, **kw):
+    return change("git", minutes, repo=repo, sha=sha, author=author, merged_by=merged_by or author, signed=signed,
+                  path=path, field=field, previous=prev, current=cur, message=msg, **kw)
+
+
+def noise_changes() -> list[dict]:
+    """Unrelated events from all four sources, present in every advanced file."""
+    return [
+        gitc(4000, "11aa0c3", "rakib.hasan@meridian.example", "destinationrules/fx-rates-cache.yaml",
+             "trafficPolicy.connectionPool.tcp.maxConnections", "50", "40", "tune fx cache pool"),
+        change("gitops", 2400, controller="argocd", app="notification", event="sync", revision="5be0a19", initiated_by="auto-sync", result="Succeeded"),
+        change("k8s_audit", 600, verb="get", resource="configmap/payments-feature-config", user="system:serviceaccount:payments:payments-api"),
+        change("feature_flag", 300, provider="flagd", flag="merchant-portal.dark-mode", previous="off", current="on", actor="TEAM-PLATFORM"),
+    ]
 
 
 def adv_scenario(sid: str, seed: int) -> dict:
@@ -454,72 +488,133 @@ def adv_scenario(sid: str, seed: int) -> dict:
     N = ADV_MIN
     base = [diurnal(i) for i in range(N)]
     err_rate = [0.0003] * N
-    uo = [0.0] * N          # 503 UO at reporter=source (caller-side overflow)
-    app5 = [0.0] * N        # 503 via upstream at both reporters
+    uo = [0.0] * N          # 503 UO at the caller (connection pool or pending queue overflow)
+    act = [0.0] * N         # 503 UO from the HTTP/2 active-request limit
+    uh = [0.0] * N          # 503 UH, no healthy upstream
+    app5 = [0.0] * N        # 503 returned by the upstream itself (seen at both reporters)
     lat_slow = [0.01] * N   # share of charge requests slower than 300 ms
-    changes = [change("git", 4000, repo="infra/mesh", sha="11aa0c3", author="rakib.hasan@meridian.example",
-                      path="destinationrules/fx-rates-cache.yaml", field="trafficPolicy.connectionPool.tcp.maxConnections",
-                      previous="50", current="40", message="tune fx cache pool")]
+    cx_early = [0.0] * N    # upstream_cx_overflow that only queued (no 503 yet)
+    ej = [0] * N            # outlier_detection ejections_active (gauge, of 8 hosts)
+    changes = noise_changes()
+    ctx: dict = {"mesh_mode": "sidecar", "protocol": "HTTP/1.1",
+                 "controllers": [{"name": "argocd", "app": "infra-mesh", "path": "infra/mesh", "auto_sync": True, "self_heal": False}],
+                 "proxy_stats_matcher": {"inclusionRegexps": [".*upstream_cx_.*", ".*upstream_rq_pending.*", ".*upstream_rq_retry.*", ".*upstream_rq_active.*", ".*outlier_detection.*"]}}
     traces, logs = [], []
     inc = N - 30  # incident starts 30 minutes before the end
+    waypoint = False
+
+    def window(arr, a, b, v):
+        for i in range(a, b):
+            arr[i] = v
 
     if sid == "I":
-        for i in range(inc, N):
-            uo[i] = 0.09
-        changes += [change("gitops", 36, app="services", event="sync", image="payments-api:2.14.0", initiated_by="auto-sync"),
-                    change("git", 30, repo="infra/mesh", sha="d41c9e0", author="farhana.akter@meridian.example",
-                           path="destinationrules/ledger-service.yaml", field="trafficPolicy.connectionPool.http.http1MaxPendingRequests",
-                           previous="1024", current="10", message="limit ledger queue")]
+        window(uo, inc, N, 0.09)
+        changes += [change("gitops", 36, controller="argocd", app="services", event="sync", image="payments-api:2.14.0", initiated_by="auto-sync", result="Succeeded"),
+                    gitc(30, "d41c9e0", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "1024", "10", "limit ledger queue")]
     elif sid == "J":
         for i in range(N - 180, N):
             uo[i] = max(0.0, (base[i] - 5200) / base[i]) * 0.6
-        changes += [change("git", 180, repo="infra/mesh", sha="0be7f11", author="nadia.islam@meridian.example",
-                           path="destinationrules/ledger-service.yaml", field="trafficPolicy.connectionPool.tcp.maxConnections",
-                           previous="200", current="60", message="right-size ledger pool"),
-                    change("git", 5, repo="infra/services", sha="77c2d10", author="ci-bot@meridian.example",
-                           path="deployments/notification-service.yaml", field="spec.template.metadata.annotations.version",
-                           previous="v3.1.0", current="v3.1.1", message="bump notification-service")]
+        changes += [gitc(180, "0be7f11", "nadia.islam@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "60", "right-size ledger pool"),
+                    gitc(5, "77c2d10", "ci-bot@meridian.example", "deployments/notification-service.yaml", "spec.template.metadata.annotations.version", "v3.1.0", "v3.1.1",
+                         "bump notification-service", repo="infra/services")]
     elif sid == "K":
-        for i in range(inc, N):
-            app5[i] = 0.06
+        window(app5, inc, N, 0.06)
         changes += [change("feature_flag", 30, provider="flagd", flag="ledger.strict-idempotency", previous="off", current="on", actor="ops-console"),
                     change("k8s_audit", 29, verb="patch", resource="configmap/ledger-limits", user="sabbir.r@meridian.example", note="no Git commit")]
     elif sid == "L":
-        for i in range(inc, N):
-            app5[i] = 0.08
-            lat_slow[i] = 0.35
+        window(app5, inc, N, 0.08)
+        window(lat_slow, inc, N, 0.35)
         logs.append(otlp_log("ledger-service", 25, "ERROR", "db pool exhausted: 100/100 in use, wait 2.1s", attrs={"db.system": "postgresql"}))
     elif sid == "M":
-        for i in range(inc, N):
-            uo[i] = 0.12 if i < N - 15 else 0.0
-            app5[i] = 0.0 if i < N - 15 else 0.10
-        changes += [change("git", 30, repo="infra/mesh", sha="aa31b77", author="farhana.akter@meridian.example",
-                           path="destinationrules/ledger-service.yaml", field="trafficPolicy.connectionPool.tcp.maxConnections",
-                           previous="200", current="20", message="cap ledger pool"),
-                    change("git", 15, repo="infra/mesh", sha="aa31b78", author="degrade-guard-bot@meridian.example",
-                           path="destinationrules/ledger-service.yaml", field="trafficPolicy.connectionPool.tcp.maxConnections",
-                           previous="20", current="200", message="Revert \"cap ledger pool\" (INC-031)"),
-                    change("gitops", 14, app="infra-mesh", event="sync", revision="aa31b78", initiated_by="auto-sync")]
+        window(uo, inc, N - 15, 0.12)
+        window(app5, N - 15, N, 0.10)
+        changes += [gitc(30, "aa31b77", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20", "cap ledger pool"),
+                    gitc(15, "aa31b78", "degrade-guard-bot@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "20", "200",
+                         "Revert \"cap ledger pool\" (INC-031)", merged_by="tanvir.ahmed@meridian.example"),
+                    change("gitops", 14, controller="argocd", app="infra-mesh", event="sync", revision="aa31b78", initiated_by="auto-sync", result="Succeeded")]
     elif sid == "N":
-        for i in range(inc, N):
-            lat_slow[i] = 0.22
+        window(lat_slow, inc, N, 0.22)
     elif sid == "O":
-        for i in range(inc, N):
-            uo[i] = 0.15
-        changes += [change("git", 31, repo="infra/mesh", sha="c9e10a2", author="tanvir.ahmed@meridian.example",
-                           path="destinationrules/ledger-service.yaml", field="trafficPolicy.connectionPool.tcp.maxConnections",
-                           previous="200", current="10", message="tune")]
+        window(uo, inc, N, 0.15)
+        changes += [gitc(31, "c9e10a2", "tanvir.ahmed@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "10", "tune")]
     elif sid == "P":
-        for i in range(inc, N):
-            uo[i] = 0.07
-        changes += [change("git", 34, repo="infra/mesh", sha="unknown", author="unknown", path="(history rewritten)",
-                           field=None, previous=None, current=None, message="force-push: history unavailable")]
+        window(uo, inc, N, 0.07)
+        changes += [gitc(34, "unknown", "unknown", "(history rewritten)", None, None, None, "force-push: history unavailable", signed=False)]
+    elif sid == "latency-queueing":
+        window(cx_early, N - 40, N, 0.30)
+        window(lat_slow, N - 40, N, 0.45)
+        window(uo, inc, N, 0.09)
+        changes += [gitc(41, "a41f9c2", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20",
+                         "hotfix: cap ledger upstream connections during freeze"),
+                    gitc(41, "a41f9c2", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "1024", "10",
+                         "hotfix: cap ledger upstream connections during freeze"),
+                    change("gitops", 40, controller="argocd", app="infra-mesh", event="sync", revision="a41f9c2", initiated_by="auto-sync", result="Succeeded")]
+    elif sid == "stats-missing":
+        window(cx_early, inc - 5, N, 0.25)
+        window(uo, inc, N, 0.09)
+        ctx["proxy_stats_matcher"] = {"inclusionRegexps": [".*upstream_cx_.*"]}
+        changes += [gitc(31, "e2b4f61", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "1024", "10", "limit ledger queue")]
+    elif sid == "http2":
+        window(act, inc, N, 0.08)
+        ctx["protocol"] = "HTTP/2"
+        changes += [gitc(31, "7f0d2c4", "nadia.islam@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.http.http2MaxRequests", "1000", "50", "ledger: tune h2 limits"),
+                    gitc(31, "7f0d2c4", "nadia.islam@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "100", "ledger: tune h2 limits")]
+    elif sid == "ambient-waypoint":
+        window(uo, inc, N, 0.10)
+        waypoint = True
+        ctx["mesh_mode"] = "ambient"
+        ctx["waypoints"] = [{"name": "ledger-service-waypoint", "for": "ledger-service", "callers": ["payments-api", "fx-cache-warmer"]}]
+        changes += [gitc(31, "3c9a0de", "rakib.hasan@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "400", "40", "ledger waypoint pool")]
+    elif sid == "outlier-partial":
+        window(lat_slow, inc, N, 0.18)
+        window(ej, inc, N, 3)
+        changes += [gitc(31, "8d1e5b2", "nadia.islam@meridian.example", MESH_FILE, "trafficPolicy.outlierDetection.consecutive5xxErrors", "5", "1", "faster ejection")]
+    elif sid == "outlier-full":
+        window(uh, inc, N, 0.20)
+        window(ej, inc, N, 8)
+        changes += [gitc(31, "8d1e5b3", "nadia.islam@meridian.example", MESH_FILE, "trafficPolicy.outlierDetection.maxEjectionPercent", "50", "100", "allow full ejection")]
+    elif sid == "gitops-revert-conflict":
+        window(uo, inc, N, 0.09)
+        ctx["controllers"][0]["self_heal"] = True
+        changes += [gitc(40, "a41f9c2", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20", "hotfix: cap ledger upstream connections"),
+                    gitc(32, "f3e8d21", "tanvir.ahmed@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "1024", "10",
+                         "EMERGENCY-1142: cap ledger queue; ledger DB saturated", change_record="CHG-2207", is_emergency=True),
+                    change("gitops", 31, controller="argocd", app="infra-mesh", event="sync", revision="f3e8d21", initiated_by="auto-sync", result="Succeeded")]
+    elif sid == "gitops-sync-window":
+        window(uo, inc, N, 0.09)
+        ctx["controllers"][0]["self_heal"] = True
+        ctx["sync_windows"] = [{"controller": "argocd", "kind": "deny", "schedule": "0 1 * * *", "duration": "3h", "applications": ["infra-mesh"],
+                                "manual_sync": False, "timezone": "Asia/Dhaka", "active_at_end": True}]
+        changes += [gitc(31, "a41f9c2", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20", "hotfix: cap ledger upstream connections"),
+                    change("gitops", 10, controller="argocd", app="infra-mesh", event="sync-skipped", reason="deny window active", initiated_by="self-heal", result="Skipped")]
+    elif sid == "gitops-flux-slow":
+        window(uo, inc, N - 20, 0.09)
+        window(uo, N - 11, N, 0.09)
+        ctx["controllers"] = [{"name": "flux", "kind": "Kustomization", "path": "infra/mesh", "interval": "10m", "prune": True}]
+        changes += [gitc(31, "a41f9c2", "farhana.akter@meridian.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20", "hotfix: cap ledger upstream connections"),
+                    change("k8s_audit", 20, verb="patch", resource="destinationrule/ledger-service", user="system:serviceaccount:ops:degrade-guard",
+                           field="trafficPolicy.connectionPool.tcp.maxConnections", value="200", note="out-of-band fix"),
+                    change("gitops", 11, controller="flux", kind="Kustomization", name="infra-mesh", event="reconcile", revision="a41f9c2", result="drift corrected")]
+    elif sid == "authorship-ambiguity":
+        window(uo, inc, N, 0.09)
+        changes += [gitc(45, "b0b1c2d", "renovate[bot]", "infra/mesh/kustomization.yaml", "images[envoy].newTag", "1.31.2", "1.31.3", "chore(deps): update envoy",
+                         merged_by="rakib.hasan@meridian.example", signed=True),
+                    gitc(38, "c3d4e5f", "farhana.akter@meridian.example", "virtualservices/payments-to-ledger.yaml", "http[0].timeout", "2s", "3s",
+                         "ledger timeout (#412)", merged_by="tanvir.ahmed@meridian.example", squash=True),
+                    gitc(35, "d6e7f80", "unknown <dev@laptop.local>", "destinationrules/kyc-service.yaml", "trafficPolicy.tls.mode", "ISTIO_MUTUAL", "ISTIO_MUTUAL",
+                         "whitespace", signed=False),
+                    change("k8s_audit", 31, verb="update", resource="destinationrule/ledger-service", user="nadia.islam@meridian.example", user_agent="kubectl/v1.31 edit",
+                           field="trafficPolicy.connectionPool.tcp.maxConnections", previous="200", value="20", note="no Git commit")]
 
-    total = cumulate(base, rng)
+    def flagged(label_extra=None):
+        return {"reporter": "waypoint" if waypoint else "source", "source_workload": "payments-api", "destination_service": "ledger-service", **(label_extra or {})}
+
     s = [adv_series("istio_requests_total", {"reporter": "destination", "destination_service": "payments-api", "response_code": "200", "response_flags": "-"},
-                    cumulate([base[i] * (1 - err_rate[i] - uo[i] - app5[i]) for i in range(N)], rng)),
-         adv_series("istio_requests_total", {"reporter": "source", "source_workload": "payments-api", "destination_service": "ledger-service", "response_code": "503", "response_flags": "UO"},
-                    cumulate([base[i] * uo[i] for i in range(N)], rng)),
+                    cumulate([base[i] * (1 - err_rate[i] - uo[i] - act[i] - uh[i] - app5[i]) for i in range(N)], rng)),
+         adv_series("istio_requests_total", {**flagged(), "response_code": "503", "response_flags": "UO"},
+                    cumulate([base[i] * (uo[i] + act[i]) for i in range(N)], rng)),
+         adv_series("istio_requests_total", {**flagged(), "response_code": "503", "response_flags": "UH"},
+                    cumulate([base[i] * uh[i] for i in range(N)], rng)),
          adv_series("istio_requests_total", {"reporter": "source", "source_workload": "payments-api", "destination_service": "ledger-service", "response_code": "503", "response_flags": "-"},
                     cumulate([base[i] * app5[i] for i in range(N)], rng)),
          adv_series("istio_requests_total", {"reporter": "destination", "destination_service": "ledger-service", "response_code": "503", "response_flags": "-"},
@@ -536,6 +631,21 @@ def adv_scenario(sid: str, seed: int) -> dict:
                     cumulate([0.2] * N, rng)),
          adv_series("istio_requests_total", {"reporter": "destination", "destination_service": "payments-api", "route": LOW_ROUTE, "response_code": "503"},
                     cumulate([1 if i == N - 50 else 0 for i in range(N)], rng))]
+    if waypoint:  # a second caller shares the waypoint's pool
+        s.append(adv_series("istio_requests_total", {"reporter": "waypoint", "source_workload": "fx-cache-warmer", "destination_service": "ledger-service",
+                                                     "response_code": "503", "response_flags": "UO"}, cumulate([300 * uo[i] for i in range(N)], rng)))
+    # Envoy cluster stats, filtered by proxyStatsMatcher like a real Istio install
+    cl = {"cluster": LEDGER_CLUSTER, "workload": "ledger-service-waypoint" if waypoint else "payments-api"}
+    regex = " ".join(ctx["proxy_stats_matcher"]["inclusionRegexps"])
+    envoy = [("envoy_cluster_upstream_cx_overflow", [base[i] * (uo[i] * 1.1 + cx_early[i]) for i in range(N)], "upstream_cx_"),
+             ("envoy_cluster_upstream_rq_pending_overflow", [base[i] * uo[i] for i in range(N)], "upstream_rq_pending"),
+             ("envoy_cluster_upstream_rq_active_overflow", [base[i] * act[i] for i in range(N)], "upstream_rq_active")]
+    for name, vals, key in envoy:
+        if key in regex:
+            s.append(adv_series(name, cl, cumulate(vals, rng)))
+    if "outlier_detection" in regex:
+        s.append({"name": "envoy_cluster_outlier_detection_ejections_active", "labels": cl, "type": "gauge",
+                  "values": [None if GAP[0] <= i < GAP[1] else ej[i] for i in range(N)]})
     # latency histogram for /v1/payments/charge (cumulative buckets, le in ms)
     charge = [base[i] * 0.7 for i in range(N)]
     for le, share in (("100", lambda i: 1 - lat_slow[i] - 0.05), ("300", lambda i: 1 - lat_slow[i]), ("1000", lambda i: 1 - lat_slow[i] * 0.2), ("+Inf", lambda i: 1.0)):
@@ -544,40 +654,54 @@ def adv_scenario(sid: str, seed: int) -> dict:
                             cumulate([charge[i] * share(i) for i in range(N)], rng)))
     s.append(adv_series("istio_request_duration_milliseconds_count", {"reporter": "destination", "destination_service": "payments-api", "route": "/v1/payments/charge"},
                         cumulate(charge, rng)))
+    for x in s:
+        x.setdefault("type", "counter")
 
-    # OTLP traces: legacy and stable attribute names mixed; one broken propagation in I, all sampled out in P
+    # OTLP traces: legacy and stable attribute names mixed; broken propagation in I; everything sampled out in P
+    has = lambda arr: any(v > 0 for v in arr[-30:])
+    flags = "UH" if has(uh) else ("UO" if (has(uo) or has(act)) else "-")
+    slow = sid in ("N", "outlier-partial", "latency-queueing")
     for k in range(12):
+        if sid == "P":
+            break
         tid = f"{rng.getrandbits(128):032x}"
         root, cli = f"{rng.getrandbits(64):016x}", f"{rng.getrandbits(64):016x}"
         minutes = 25 - k
-        failing = sid != "N" and k % 3 == 0
-        flags = "UO" if any(x > 0 for x in uo[-30:]) else ("-" if any(x > 0 for x in app5[-30:]) else "-")
-        if sid == "P":
-            break
+        failing = (has(uo) or has(act) or has(uh) or has(app5)) and k % 3 == 0
         traces.append(otlp_span(tid, root, None, "payments-api", "SERVER", "POST /v1/payments/charge", minutes * 60000, 40, 503 if failing else 200,
                                 {"http.route": "/v1/payments/charge"}, legacy=False))
-        parent = "" if (sid == "I" and k == 0) else root  # I: broken traceparent splits the trace
+        traces.append(otlp_span(tid, f"{rng.getrandbits(64):016x}", root, "payments-api", "CLIENT", "kyc-service", minutes * 60000 - 1, 8, 200,
+                                {"server.address": "kyc-service", "response_flags": "-"}, legacy=False))
+        parent = "" if (sid == "I" and k == 0) else root
         traces.append(otlp_span(tid, cli, parent, "payments-api", "CLIENT", "ledger-service", minutes * 60000, 30, 503 if failing else 200,
                                 {"server.address": "ledger-service", "upstream_cluster": LEDGER_CLUSTER, "response_flags": flags if failing else "-"}, legacy=True))
-        if not (failing and flags == "UO"):
+        if waypoint:
+            traces.append(otlp_span(tid, f"{rng.getrandbits(64):016x}", cli, "ledger-service-waypoint", "SERVER", "ledger-service waypoint", minutes * 60000 - 1, 5,
+                                    503 if failing else 200, {"response_flags": flags if failing else "-", "istio.mesh_mode": "ambient"}))
+        if not (failing and flags in ("UO", "UH")):
             traces.append(otlp_span(tid, f"{rng.getrandbits(64):016x}", cli, "ledger-service", "SERVER", "POST /ledger/entries", minutes * 60000 - 2,
-                                    25 if sid != "N" else 900, 503 if failing else 200, {"http.route": "/ledger/entries"}))
+                                    900 if slow else 25, 503 if failing else 200, {"http.route": "/ledger/entries"}))
         if failing:
-            logs.append(otlp_log("payments-api", minutes, "WARN",
-                                 "upstream connect error or disconnect/reset before headers. reset reason: overflow" if flags == "UO" else "upstream returned 503",
-                                 trace_id=tid, attrs={"Service_Name": "payments-api"} if k == 3 else None))
+            msg = {"UO": "upstream connect error or disconnect/reset before headers. reset reason: overflow",
+                   "UH": "no healthy upstream"}.get(flags, "upstream returned 503")
+            logs.append(otlp_log("payments-api", minutes, "WARN", msg, trace_id=tid, attrs={"Service_Name": "payments-api"} if k == 3 else None))
     if sid == "O":
         for svc in ["kyc-service", "fx-rates-service", "settlement-service", "notification-service", "gateway-edge", "risk-scoring", "merchant-portal",
                     "invoice-service", "payout-service", "audit-service", "fraud-rules", "card-vault", "webhook-dispatcher", "report-builder", "auth-service"]:
             logs.append(otlp_log(svc, 29, "ERROR", f"ALERT firing: {svc} error rate above threshold", attrs={"alertname": "HighErrorRate"}))
 
+    title = ADV.get(sid) or VARIANTS[sid][0]
+    changes.sort(key=lambda c: c["at"])
     return {
-        "scenario": sid, "title": ADV[sid],
+        "scenario": sid, "title": title,
         "window": {"start": iso(ADV_START), "end": iso(ADV_END), "step_seconds": 60, "points": N},
-        "notes": ["values are cumulative counters at 1-minute resolution; null marks a scrape gap",
+        "context": ctx,
+        "notes": ["counters are cumulative at 1-minute resolution; gauges are marked type=gauge; null marks a scrape gap",
                   f"scrape gap: points {GAP[0]}-{GAP[1] - 1}; counter reset on pod payments-api-7d9f8c6b5-x4k2p at point {RESET_AT}",
                   f"per-merchant SLI: merchant {MERCHANT}; low-traffic route: {LOW_ROUTE}",
+                  "Envoy cluster series appear only if context.proxy_stats_matcher includes them, as in a real Istio install",
                   "traces mix http.status_code (Envoy) and http.response.status_code (stable SDK)",
+                  "change_events come from git, gitops, k8s_audit and feature_flag; most are unrelated, as in production",
                   "ground truth for calibration scoring is held by the organisers and is not in this repository"],
         "counters": s,
         "otlp": {"traces": otlp_wrap_spans(traces), "logs": otlp_wrap_logs(logs)},
@@ -585,20 +709,111 @@ def adv_scenario(sid: str, seed: int) -> dict:
     }
 
 
+def _counts(doc):
+    return {"counter_series": len(doc["counters"]), "points_per_series": ADV_MIN,
+            "otlp_spans": sum(len(ss["spans"]) for rs in doc["otlp"]["traces"]["resourceSpans"] for ss in rs["scopeSpans"]),
+            "otlp_logs": sum(len(sl["logRecords"]) for rl in doc["otlp"]["logs"]["resourceLogs"] for sl in rl["scopeLogs"]),
+            "change_events": len(doc["change_events"]),
+            "change_sources": sorted({c["source"] for c in doc["change_events"]})}
+
+
 def write_part2(out: Path, seed: int) -> list[dict]:
     adv = out / "advanced"
-    adv.mkdir(parents=True, exist_ok=True)
-    index = []
+    var = adv / "variants"
+    var.mkdir(parents=True, exist_ok=True)
+    index, vindex = [], []
     for sid in ADV:
         doc = adv_scenario(sid, seed)
         fname = f"scenario-{sid}.json"
         (adv / fname).write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
-        index.append({"id": sid, "title": ADV[sid], "file": fname,
-                      "counts": {"counter_series": len(doc["counters"]), "points_per_series": ADV_MIN,
-                                 "otlp_spans": sum(len(ss["spans"]) for rs in doc["otlp"]["traces"]["resourceSpans"] for ss in rs["scopeSpans"]),
-                                 "otlp_logs": sum(len(sl["logRecords"]) for rl in doc["otlp"]["logs"]["resourceLogs"] for sl in rl["scopeLogs"]),
-                                 "change_events": len(doc["change_events"])}})
-    (adv / "index.json").write_text(json.dumps({"seed": seed, "scenarios": index}, indent=2), encoding="utf-8")
+        index.append({"id": sid, "title": ADV[sid], "file": fname, "counts": _counts(doc)})
+    for name, (title, req) in VARIANTS.items():
+        doc = adv_scenario(name, seed)
+        fname = f"{name}.json"
+        (var / fname).write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+        vindex.append({"id": name, "title": title, "requirement": req, "file": f"variants/{fname}", "counts": _counts(doc)})
+    (adv / "index.json").write_text(json.dumps({"seed": seed, "scenarios": index, "variants": vindex}, indent=2), encoding="utf-8")
+    return index
+
+
+# --------------------------------------------------------------------------- #
+# Corrected readings of A-H (Part II, Section 19)
+# --------------------------------------------------------------------------- #
+def requests_B_corrected(rng):  # 4,242 canary (14.14%) all failing; 18 of 25,758 stable (0.07%)
+    rows = base_rows(rng)
+    idx = list(range(len(rows)))
+    canary = pick(rng, idx, 4242)
+    for i in canary:
+        rows[i][5] = True
+        fail(rows[i], rng)
+    for i in pick(rng, [i for i in idx if i not in canary], 18):
+        fail(rows[i], rng, fast=False)
+    return rows
+
+
+def enrich_logs(logs, sid):
+    for n, lg in enumerate(logs, 1):
+        msg = lg["message"]
+        flag = "UO" if "overflow" in msg else ("UH" if "no healthy" in msg else ("RL" if "rate_limited" in msg else
+               ("URX" if "retry exhausted" in msg else "-")))
+        lg.update({"response_flags": flag, "upstream_cluster": LEDGER_CLUSTER if "ledger" in msg else None,
+                   "request_id": f"{sid.lower()}-{n:04d}-7f3c", "reporter": "source" if lg["service"] == "payments-api" else "destination"})
+
+
+def write_corrected(out: Path, seed: int) -> list[dict]:
+    cdir = out / "corrected"
+    cdir.mkdir(parents=True, exist_ok=True)
+    index = []
+    for sid, (title, fn, reqs, decisions) in SCENARIOS.items():
+        rng = random.Random(f"{seed}-{sid}")
+        rows, metrics, logs, spans, revs, extra = fn(rng)
+        changes = []
+        if sid == "B":
+            rows = requests_B_corrected(random.Random(f"{seed}-{sid}-corrected"))
+            vals = {"MET-B1": 25758, "MET-B2": 4242, "MET-B3": 18, "MET-B4": 4242, "MET-B5": 30000, "MET-B6": 4260, "MET-B7": 14.14}
+            for m in metrics:
+                m["value"] = vals.get(m["id"], m["value"])
+            extra["active_canary_routes"][0]["weight_percent"] = 14.14
+            changes.append("stable 18 / 25,758 = 0.07% (0.7x burn, inside 99.9%); canary 4,242 = 14.14%; total 4,260 / 30,000 = 14.2%")
+        if sid in ("A", "F", "G"):
+            for r in revs:
+                if r["current_value"] == "20" and r["field"] == MAXCONN:
+                    when = datetime.fromisoformat(r["committed_at"])
+                    if sid == "A":
+                        when = datetime(2026, 12, 3, 1, 55, tzinfo=BST)
+                        r["committed_at"] = iso(when)
+                    r["merged_at"] = iso(when + timedelta(seconds=30))
+                    r["synced_at"] = iso(when + timedelta(seconds=60))
+                    revs.append({**r, "id": r["id"] + "b", "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+                                 "previous_value": "1024", "current_value": "10"})
+                    break
+            changes.append("the commit also set http1MaxPendingRequests 1024 -> 10, so overflow fails fast with 503 UO; commit, merge and sync times recorded")
+        if sid == "A":
+            changes.append("upstream_cx_overflow is the early signal; upstream_rq_pending_overflow counts the 503s")
+        if sid == "C":
+            for sp in spans:
+                sp["attributes"].pop("http.response.header.x-envoy-ratelimited", None)
+            changes.append("span carries response_flags=RL; the x-envoy-ratelimited response header is not a span tag by default")
+        if sid == "D":
+            metrics.append(metric("MET-D6", "envoy_cluster_upstream_rq_retry_limit_exceeded", {"cluster": LEDGER_CLUSTER, "workload": "payments-api"}, 1200))
+            changes.append("failed attempts 3,600 / 32,400 = 11.1%; attempts per failed request 3; load amplification 32,400 / 30,000 = 1.08x")
+        if sid == "G":
+            extra["controllers"][0]["self_heal_backoff_seconds"] = [2, 6, 18, 54, 162, 300]
+            changes.append("an out-of-band fix flaps between about 0.7% and 14% (Git holds the bad value), with growing self-heal backoff")
+        enrich_logs(logs, sid)
+        changes.append("log lines carry response_flags, upstream_cluster, request_id and reporter")
+        doc = {"scenario": sid, "title": title, "reading": "corrected (Part II, Section 19)", "corrections": changes,
+               "window": {"start": iso(WINDOW_START), "end": iso(WINDOW_END), "requests_per_second": RPS},
+               "context": {"services": SERVICES, "edge_path": ["gateway-edge", "payments-api", ["ledger-service", "kyc-service", "fx-rates-service"]],
+                           "declared_emergency_pattern": "^EMERGENCY-", **extra},
+               "request_observations": {"columns": COLUMNS, "rows": rows,
+                                        "notes": ["id is derived: REQ- followed by the row's one-based position, zero-padded to five digits",
+                                                  "timestamp is an integer number of seconds after window.start"]},
+               "metric_series": metrics, "log_lines": logs, "trace_spans": spans, "config_revisions": revs}
+        fname = f"scenario-{sid}.compact.json"
+        (cdir / fname).write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+        index.append({"id": sid, "title": title, "file": fname, "corrections": changes})
+    (cdir / "index.json").write_text(json.dumps({"seed": seed, "reading": "corrected (Part II, Section 19)", "scenarios": index}, indent=2), encoding="utf-8")
     return index
 
 
@@ -616,6 +831,7 @@ def main() -> None:
                                                 "scenarios": index}, indent=2), encoding="utf-8")
     if not a.skip_advanced:
         write_part2(out, a.seed)
+        write_corrected(out, a.seed)
     print(f"fixtures written to {out}")
 
 

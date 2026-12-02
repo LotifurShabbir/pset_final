@@ -24,7 +24,30 @@ Record counts match Appendix A.3 and are listed in `fixtures/index.json`. `pytho
 | `window` | 72 hours ending 2026-12-03T02:05+06:00, `step_seconds` 60, `points` 4,320 |
 | `counters` | cumulative counters: `istio_requests_total` (by `reporter`, `response_code`, `response_flags`, `destination_service`, `pod`, `route`), `payments_requests_total` per merchant, and `istio_request_duration_milliseconds_bucket` (`le` 100/300/1000/+Inf). `null` marks the 2-minute scrape gap; one pod series resets to zero |
 | `otlp.traces` / `otlp.logs` | OTLP/JSON payloads ready to POST to a Collector (`tools/replay_otlp.py`). Spans mix `http.status_code` and `http.response.status_code` |
-| `change_events` | from `git`, `gitops`, `k8s_audit` and `feature_flag` sources |
+| `context` | `mesh_mode` (sidecar/ambient), `protocol`, `controllers` (Argo CD or Flux, self-heal, interval), `sync_windows`, `waypoints`, `proxy_stats_matcher` |
+| `change_events` | from all four sources (`git`, `gitops`, `k8s_audit`, `feature_flag`), sorted by time; most are unrelated noise. Git events carry `author`, `merged_by`, `signed`, and where relevant `change_record`, `is_emergency`, `squash` |
+
+Envoy cluster series (`envoy_cluster_upstream_cx_overflow`, `_rq_pending_overflow`, `_rq_active_overflow`, `_outlier_detection_ejections_active`) appear only when `context.proxy_stats_matcher` includes them, as in a real Istio install. Gauges carry `"type": "gauge"`; everything else is a cumulative counter.
+
+## Part II variants: `fixtures/advanced/variants/<name>.json`
+
+Same format as the advanced scenarios. Listed with their requirement in `fixtures/advanced/index.json` under `variants`.
+
+| Variant | What it exercises |
+|---|---|
+| `latency-queueing` | The corrected Scenario A: latency degrades about 10 minutes before the first 503 UO |
+| `stats-missing` | `proxyStatsMatcher` only includes `upstream_cx_*`; `pending_overflow` is absent and the platform must say so |
+| `http2` | `http2MaxRequests` is the limit (`upstream_rq_active_overflow`); the `maxConnections` change in the same commit is a red herring |
+| `ambient-waypoint` | The limit sits at `ledger-service-waypoint`, shared by `payments-api` and `fx-cache-warmer`; evidence is at `reporter="waypoint"` |
+| `outlier-partial` / `outlier-full` | 3 of 8 hosts ejected (latency only) vs all 8 ejected (503 UH) |
+| `gitops-revert-conflict` | A plain revert would also undo a later `EMERGENCY-` commit (change record `CHG-2207`) on the same object |
+| `gitops-sync-window` | A deny window is active, so self-heal will not fight; refusing would be a false positive |
+| `gitops-flux-slow` | A Flux Kustomization with a 10-minute interval reverts an out-of-band fix after it appeared to work |
+| `authorship-ambiguity` | Bot, squash-merge and unsigned commits; the real change is a `kubectl edit` that only appears in the audit log |
+
+## Corrected readings: `fixtures/corrected/scenario-<A..H>.compact.json`
+
+The Part I format with the Section 19 corrections applied. Each file lists its `corrections`; for example B becomes 4,242 canary failures and 18 of 25,758 stable failures (0.07%), and A–F–G record the `http1MaxPendingRequests` change with commit, merge and sync times. Log lines add `response_flags`, `upstream_cluster`, `request_id` and `reporter`.
 
 Shared features in every advanced file: diurnal traffic, the scrape gap, the counter reset, merchant `M-1007` failing 100% for the last two hours inside a healthy aggregate, and the low-traffic route `/v1/payments/payout` with a single failure. The ground truth used for calibration scoring is held by the organisers and is not in this repository.
 

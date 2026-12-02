@@ -99,9 +99,63 @@ def main() -> int:
         vals = [v for v in pod["values"] if v is not None]
         reset = any(b < a for a, b in zip(vals, vals[1:]))
         check(ok_len and gaps == 2 and reset, f"advanced {s['id']}: 4,320 points, 2-minute gap, counter reset")
-        sources = {c["source"] for c in doc["change_events"]}
-        check(len(doc["change_events"]) >= 1 and sources <= {"git", "gitops", "k8s_audit", "feature_flag"},
-              f"advanced {s['id']}: change events from known sources {sorted(sources)}")
+    four = {"git", "gitops", "k8s_audit", "feature_flag"}
+    for s in idx["scenarios"]:
+        doc = json.loads((adv / s["file"]).read_text(encoding="utf-8"))
+        check({c["source"] for c in doc["change_events"]} == four, f"advanced {s['id']}: four-source change stream")
+
+    # Part II variants (Sections 20-21)
+    V = {v["id"]: json.loads((adv / v["file"]).read_text(encoding="utf-8")) for v in idx["variants"]}
+    check(len(V) == 10, f"variants: 10 present ({sorted(V)})")
+
+    def last(doc, name, **lab):
+        for c in doc["counters"]:
+            if c["name"] == name and all(c["labels"].get(k) == v for k, v in lab.items()):
+                vals = [v for v in c["values"] if v is not None]
+                return vals[-1] - vals[-31] if c.get("type") == "counter" else vals[-1]
+        return None
+
+    names = lambda d: {c["name"] for c in d["counters"]}
+    for vid, doc in V.items():
+        check({c["source"] for c in doc["change_events"]} == four, f"variant {vid}: four-source change stream")
+    check("envoy_cluster_upstream_rq_pending_overflow" not in names(V["stats-missing"])
+          and "envoy_cluster_upstream_cx_overflow" in names(V["stats-missing"]), "stats-missing: pending_overflow absent, cx_overflow present")
+    check(V["http2"]["context"]["protocol"] == "HTTP/2" and (last(V["http2"], "envoy_cluster_upstream_rq_active_overflow") or 0) > 0
+          and (last(V["http2"], "envoy_cluster_upstream_cx_overflow") or 0) == 0, "http2: active_overflow rises, cx_overflow flat")
+    check(V["ambient-waypoint"]["context"]["mesh_mode"] == "ambient"
+          and (last(V["ambient-waypoint"], "istio_requests_total", reporter="waypoint", source_workload="fx-cache-warmer", response_flags="UO") or 0) > 0,
+          "ambient-waypoint: UO at the waypoint, shared by a second caller")
+    check(last(V["outlier-partial"], "envoy_cluster_outlier_detection_ejections_active") == 3
+          and (last(V["outlier-partial"], "istio_requests_total", response_flags="UH") or 0) == 0, "outlier-partial: 3 of 8 ejected, no 503 UH")
+    check(last(V["outlier-full"], "envoy_cluster_outlier_detection_ejections_active") == 8
+          and (last(V["outlier-full"], "istio_requests_total", response_flags="UH") or 0) > 0, "outlier-full: 8 ejected, 503 UH")
+    lq = V["latency-queueing"]
+    slow = next(c for c in lq["counters"] if c["name"].endswith("_bucket") and c["labels"]["le"] == "300")
+    cnt = next(c for c in lq["counters"] if c["name"].endswith("_count"))
+    uo = next(c for c in lq["counters"] if c["labels"].get("response_flags") == "UO")
+    def frac_slow(i): return 1 - (slow["values"][i] - slow["values"][i - 1]) / max(1, cnt["values"][i] - cnt["values"][i - 1])
+    first_slow = next(i for i in range(4000, 4320) if frac_slow(i) > 0.3)
+    first_503 = next(i for i in range(4000, 4320) if uo["values"][i] - uo["values"][i - 1] > 50)
+    check(first_slow < first_503, f"latency-queueing: latency degrades at point {first_slow}, before the first 503 at {first_503}")
+    ev = V["gitops-revert-conflict"]["change_events"]
+    check(any(e.get("is_emergency") and e.get("change_record") for e in ev), "gitops-revert-conflict: later EMERGENCY- commit with change record")
+    check(V["gitops-sync-window"]["context"]["sync_windows"][0]["kind"] == "deny", "gitops-sync-window: deny window declared")
+    check(V["gitops-flux-slow"]["context"]["controllers"][0]["name"] == "flux", "gitops-flux-slow: Flux controller with 10m interval")
+    aa = V["authorship-ambiguity"]["change_events"]
+    check(any(e.get("signed") is False for e in aa) and any(e.get("merged_by") not in (None, e.get("author")) for e in aa)
+          and any(e["source"] == "k8s_audit" and "kubectl" in e.get("user_agent", "") for e in aa), "authorship-ambiguity: unsigned, squash-merge, kubectl edit")
+
+    # Corrected readings of A-H (Section 19)
+    cd = d / "corrected"
+    C = {sid: json.loads((cd / f"scenario-{sid}.compact.json").read_text(encoding="utf-8")) for sid in A3}
+    rows = C["B"]["request_observations"]["rows"]
+    can = [r for r in rows if r[5]]; st = [r for r in rows if not r[5]]
+    se = sum(1 for r in st if r[3] == "error"); te = sum(1 for r in rows if r[3] == "error")
+    check(len(can) == 4242 and len(st) == 25758 and se == 18 and te == 4260, f"corrected B: 18 / 25,758 = {se / len(st):.2%}, total {te} / 30,000")
+    check(any(r["field"].endswith("http1MaxPendingRequests") for r in C["A"]["config_revisions"])
+          and all("synced_at" in r for r in C["A"]["config_revisions"] if r["current_value"] in ("20", "10")), "corrected A: pending limit and sync times")
+    check(all("response_flags" in lg for sid in C for lg in C[sid]["log_lines"]), "corrected: log lines carry response_flags")
+    check(metric(C["D"], "envoy_cluster_upstream_rq_retry_limit_exceeded") == 1200, "corrected D: retry_limit_exceeded 1,200")
     print(f"\n{'OK' if not FAILED else f'{FAILED} check(s) failed'}")
     return 1 if FAILED else 0
 
