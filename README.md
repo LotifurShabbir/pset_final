@@ -18,6 +18,7 @@ The company in the challenge, Kolapata Pay Ltd., and every person, service and r
    - **Both parts are required.** Part I (Sections 1-16, Appendices A-D) and Part II (Sections 17-21). The complete build is **R1-R17** on scenarios **A-R**.
    - Part II takes precedence where Part I calls R1-R6 the whole build.
 2. **Load a fixture:** `python starter/load_fixture.py A`
+   - See the workflow's shape: `python starter/demo.py A` (a demo, not a solution)
 3. **Follow "Your first hour"** in statement Section 4.6 and the [starter kit](starter/README.md).
 4. **Work in your own team repository.** The rules require a dedicated repository with commits made during the event. Copy `fixtures/` (or regenerate it) into your repository; do not open pull requests here.
 
@@ -43,6 +44,11 @@ The company in the challenge, Kolapata Pay Ltd., and every person, service and r
 | `stack/lb/` | R17 template: nginx in front of two platform API instances |
 | `diagrams/` | Editable Excalidraw sources and the render pipeline for Figures 8-11 ([README](diagrams/README.md)) |
 | `docs/FIXTURE_FORMAT.md` | Field-by-field description of every fixture |
+| `docs/API.md` | Suggested API for your platform, error handling, and model access (no organiser API is provided) |
+| `docs/SUBMISSION.md` | Deliverables, submission procedure and readiness checklist (statement Section 15) |
+| `examples/api/` | Worked request bodies from statement Section 12 |
+| `tests/` | Acceptance test cases for A-H (with corrected values) and I-R, and a checker |
+| `.env.example` | Placeholder settings for a model provider; copy to `.env`, never commit it |
 
 ## Requirements and the data for each
 
@@ -74,6 +80,7 @@ Judges may run `tools/make_fixtures.py` with another seed and rename identifiers
 
 ```bash
 python tools/check_fixtures.py                              # every check should PASS
+python tests/check_cases.py                                 # test cases agree with the fixtures
 python tools/make_fixtures.py --out /tmp/regen && diff -r fixtures /tmp/regen   # reproducible
 ```
 
