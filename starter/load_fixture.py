@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal fixture loader for DEGRADE-GUARD (Appendix A.2).
+"""Minimal fixture loader for CHA-BAGAN OPS AI (Appendix A.2).
 
 This is a starting point, not a solution: it only turns the shipped compact
 files into named-field records with absolute timestamps. Computing the

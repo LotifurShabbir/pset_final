@@ -10,7 +10,7 @@ processors:
   batch: {}
   resource:
     attributes:
-      - { key: deployment.environment, value: degrade-guard-local, action: upsert }
+      - { key: deployment.environment, value: cha-bagan-ops-local, action: upsert }
   # Anti-Corruption Layer at pipeline level: copy the legacy Envoy attribute
   # http.status_code into the stable http.response.status_code.
   transform:

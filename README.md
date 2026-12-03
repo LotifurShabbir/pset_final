@@ -1,4 +1,4 @@
-# DEGRADE-GUARD AI
+# CHA-BAGAN OPS AI
 
 **Agentic AI Incident Commander for a Service Mesh: AI Builders Hackathon 2026 Grand Finale challenge.**
 
@@ -8,11 +8,13 @@ Build a bounded AI agent that decides whether an SLO is actually burning, attrib
 
 Collect → Observe → Correlate → Attribute → Decide → Remediate → Verify → Learn
 
+**Why the name:** in a Sylhet tea garden (*cha bagan*) the sardar runs the daily work, but the owner makes the big decisions. This challenge asks for the same thing: an AI agent that operates, inside guardrails, under human control.
+
 The company in the challenge, Kolapata Pay Ltd., and every person, service and record in it are hypothetical.
 
 ## Start here
 
-1. **Read the statement:** [`statement/DEGRADE-GUARD-AI-statement.pdf`](statement/DEGRADE-GUARD-AI-statement.pdf) (or the [`.docx`](statement/DEGRADE-GUARD-AI-statement.docx)).
+1. **Read the statement:** [`statement/CHA-BAGAN-OPS-AI-statement.pdf`](statement/CHA-BAGAN-OPS-AI-statement.pdf) (or the [`.docx`](statement/CHA-BAGAN-OPS-AI-statement.docx)).
    - **Both parts are required.** Part I (Sections 1–18, Appendices A–D) and Part II (Sections 19–25). The complete build is **R1–R17** on scenarios **A–R**.
    - Part II takes precedence where Part I calls R1–R6 the whole build.
 2. **Load a fixture:** `python starter/load_fixture.py A`

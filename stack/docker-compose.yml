@@ -1,4 +1,4 @@
-# DEGRADE-GUARD Part II reference stack (all free and open source).
+# CHA-BAGAN OPS AI Part II reference stack (all free and open source).
 # Start:  docker compose -f stack/docker-compose.yml up -d
 # Then:   python tools/replay_otlp.py I        (sends scenario I traces and logs to the Collector)
 # Grafana: http://localhost:3000 (anonymous admin, local use only)

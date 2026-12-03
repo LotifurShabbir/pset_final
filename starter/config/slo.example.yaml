@@ -1,4 +1,4 @@
-# DEGRADE-GUARD configuration template (R1: these values must live in configuration, not code).
+# CHA-BAGAN OPS AI configuration template (R1: these values must live in configuration, not code).
 # Copy to slo.yaml and adjust. Judges will change the objective and expect a recompute
 # from stored data without a code change or re-ingest.
 

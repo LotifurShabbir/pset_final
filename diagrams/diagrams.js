@@ -1,4 +1,4 @@
-// Excalidraw skeleton diagrams for DEGRADE-GUARD Part II.
+// Excalidraw skeleton diagrams for CHA-BAGAN OPS AI Part II.
 // Palette matches Part I figures: blue, lavender, cream, mint; rose only for failures.
 const C = { blue: "#dbe7f3", lav: "#e6e0f0", cream: "#fdf0d5", mint: "#dcf0e2", rose: "#f9d9d9", white: "#ffffff" };
 const FS = 26;

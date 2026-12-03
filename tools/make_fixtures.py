@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the DEGRADE-GUARD AI telemetry fixtures.
+"""Generate the CHA-BAGAN OPS AI telemetry fixtures.
 
 Part I  (scenarios A-H): fixtures/scenario-<X>.compact.json  (shipped form, Appendix A.2)
                           fixtures/verbose/scenario-<X>.json   (with --verbose)
@@ -298,7 +298,7 @@ def scenario_G(rng):
          metric("MET-G3", "argocd_app_sync_total", {"app": "infra-mesh", "phase": "Succeeded", "initiated_by": "self-heal"}, 6),
          metric("MET-G4", "argocd_app_info", {"app": "infra-mesh", "auto_sync": "true", "self_heal": "true", "path": "infra/mesh"}, 1)]
     logs = [log("LOG-G1", 150, "argocd-application-controller", "info", {"app": "infra-mesh", "msg": "self-heal: live state differs from Git, syncing", "resource": "DestinationRule/ledger-service"}, None),
-            log("LOG-G2", 152, "degrade-guard", "info", {"msg": "applied out-of-band change", "resource": "DestinationRule/ledger-service", "field": MAXCONN, "value": "200"}, None)]
+            log("LOG-G2", 152, "cha-bagan-ops", "info", {"msg": "applied out-of-band change", "resource": "DestinationRule/ledger-service", "field": MAXCONN, "value": "200"}, None)]
     spans = [client_span("SPN-G1", "tr-g01", {}),
              span("SPN-G2", "tr-g02", "g2-srv", None, "ledger-service", "SERVER", "OK", {"http.response.status_code": 200})]
     revs = [revision("CFG-014", "destinationrules/ledger-service.yaml", "DestinationRule", "ledger-service", MAXCONN, "200", "20", "a41f9c2", "farhana.akter@kolapata.example", "2026-12-03T01:31:00+06:00", "hotfix: cap ledger upstream connections during freeze", False)]
@@ -533,7 +533,7 @@ def adv_scenario(sid: str, seed: int) -> dict:
         window(uo, inc, N - 15, 0.12)
         window(app5, N - 15, N, 0.10)
         changes += [gitc(30, "aa31b77", "farhana.akter@kolapata.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20", "cap ledger pool"),
-                    gitc(15, "aa31b78", "degrade-guard-bot@kolapata.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "20", "200",
+                    gitc(15, "aa31b78", "cha-bagan-ops-bot@kolapata.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "20", "200",
                          "Revert \"cap ledger pool\" (INC-031)", merged_by="tanvir.ahmed@kolapata.example"),
                     change("gitops", 14, controller="argocd", app="infra-mesh", event="sync", revision="aa31b78", initiated_by="auto-sync", result="Succeeded")]
     elif sid == "N":
@@ -602,7 +602,7 @@ def adv_scenario(sid: str, seed: int) -> dict:
         window(uo, N - 11, N, 0.09)
         ctx["controllers"] = [{"name": "flux", "kind": "Kustomization", "path": "infra/mesh", "interval": "10m", "prune": True}]
         changes += [gitc(31, "a41f9c2", "farhana.akter@kolapata.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "20", "hotfix: cap ledger upstream connections"),
-                    change("k8s_audit", 20, verb="patch", resource="destinationrule/ledger-service", user="system:serviceaccount:ops:degrade-guard",
+                    change("k8s_audit", 20, verb="patch", resource="destinationrule/ledger-service", user="system:serviceaccount:ops:cha-bagan-ops",
                            field="trafficPolicy.connectionPool.tcp.maxConnections", value="200", note="out-of-band fix"),
                     change("gitops", 11, controller="flux", kind="Kustomization", name="infra-mesh", event="reconcile", revision="a41f9c2", result="drift corrected")]
     elif sid == "authorship-ambiguity":

@@ -1,5 +1,5 @@
 {
-  "name": "degrade-guard-diagrams",
+  "name": "cha-bagan-ops-diagrams",
   "private": true,
   "description": "Re-render the Part II Excalidraw figures to PNG",
   "scripts": { "render": "node render.js" },
