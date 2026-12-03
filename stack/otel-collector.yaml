@@ -1,4 +1,4 @@
-# Minimum Collector pipeline from Part II, Section 20 (R7).
+# Minimum Collector pipeline from Part II, Section 18 (R7).
 receivers:
   otlp:
     protocols:

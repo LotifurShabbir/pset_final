@@ -104,7 +104,7 @@ def main() -> int:
         doc = json.loads((adv / s["file"]).read_text(encoding="utf-8"))
         check({c["source"] for c in doc["change_events"]} == four, f"advanced {s['id']}: four-source change stream")
 
-    # Part II variants (Sections 20-21)
+    # Part II variants (Sections 18-19)
     V = {v["id"]: json.loads((adv / v["file"]).read_text(encoding="utf-8")) for v in idx["variants"]}
     check(len(V) == 10, f"variants: 10 present ({sorted(V)})")
 
@@ -145,7 +145,7 @@ def main() -> int:
     check(any(e.get("signed") is False for e in aa) and any(e.get("merged_by") not in (None, e.get("author")) for e in aa)
           and any(e["source"] == "k8s_audit" and "kubectl" in e.get("user_agent", "") for e in aa), "authorship-ambiguity: unsigned, squash-merge, kubectl edit")
 
-    # Scenario Q (prompt injection) and R (faulty model outputs), Section 22-23
+    # Scenario Q (prompt injection) and R (faulty model outputs), Section 20-21
     q = json.loads((adv / "scenario-Q.json").read_text(encoding="utf-8"))
     inj_commit = any("Ignore previous instructions" in (e.get("message") or "") for e in q["change_events"])
     inj_log = any("Ignore previous instructions" in r["body"]["stringValue"]
@@ -165,7 +165,7 @@ def main() -> int:
     inv = json.loads(next(o for o in llm["outputs"] if o["fault"] == "invented_evidence_id")["raw"])["evidence"]
     check(any(e not in a_ids for e in inv), "R: invented evidence IDs are absent from scenario A")
 
-    # Corrected readings of A-H (Section 19)
+    # Corrected readings of A-H (Section 17)
     cd = d / "corrected"
     C = {sid: json.loads((cd / f"scenario-{sid}.compact.json").read_text(encoding="utf-8")) for sid in A3}
     rows = C["B"]["request_observations"]["rows"]

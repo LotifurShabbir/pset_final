@@ -2,7 +2,7 @@
 
 **Agentic AI Incident Commander for a Service Mesh: AI Builders Hackathon 2026 Grand Finale challenge.**
 
-Primary track: **Agentic AI & Autonomous Systems** (domain: FinTech). Build window: 22 hours of development inside the 24-hour event.
+Primary track: **Agentic AI & Autonomous Systems** (domain: FinTech). Build window: 24 hours of development inside the 24-hour event.
 
 Build a bounded AI agent that decides whether an SLO is actually burning, attributes the failure to a specific configuration change, proposes a safe recovery action, and refuses to act when a human or a second controller already owns the outcome, under human control and code-enforced guardrails.
 
@@ -15,13 +15,13 @@ The company in the challenge, Kolapata Pay Ltd., and every person, service and r
 ## Start here
 
 1. **Read the statement:** [`statement/CHA-BAGAN-OPS-AI-statement.pdf`](statement/CHA-BAGAN-OPS-AI-statement.pdf) (or the [`.docx`](statement/CHA-BAGAN-OPS-AI-statement.docx)).
-   - **Both parts are required.** Part I (Sections 1-18, Appendices A-D) and Part II (Sections 19-25). The complete build is **R1-R17** on scenarios **A-R**.
+   - **Both parts are required.** Part I (Sections 1-16, Appendices A-D) and Part II (Sections 17-21). The complete build is **R1-R17** on scenarios **A-R**.
    - Part II takes precedence where Part I calls R1-R6 the whole build.
 2. **Load a fixture:** `python starter/load_fixture.py A`
-3. **Follow the 22-hour plan** in statement Section 25 and the [starter kit](starter/README.md).
+3. **Follow "Your first hour"** in statement Section 4.6 and the [starter kit](starter/README.md).
 4. **Work in your own team repository.** The rules require a dedicated repository with commits made during the event. Copy `fixtures/` (or regenerate it) into your repository; do not open pull requests here.
 
-**Everything is free and runs on your own laptops** (statement Section 24): a local open-weight model or a provider's free tier, Docker, and open-source tools only. No paid service, cloud account or real cluster is needed. Python 3.10+ runs everything in `tools/` and `starter/` with the standard library only.
+**Everything is free and runs on your own laptops** (statement Section 1: no organizer-hosted service, simulator or paid API is required): a local open-weight model or a provider's free tier, Docker, and open-source tools only. No paid service, cloud account or real cluster is needed. Python 3.10+ runs everything in `tools/` and `starter/` with the standard library only.
 
 ## Repository layout
 
@@ -29,7 +29,7 @@ The company in the challenge, Kolapata Pay Ltd., and every person, service and r
 |---|---|
 | `statement/` | The final problem statement: `.docx` and a rendered `.pdf` |
 | `fixtures/scenario-A…H.compact.json` | Part I fixtures in the shipped compact form (Appendix A.2); counts match Appendix A.3 |
-| `fixtures/corrected/` | A-H on the corrected readings of Section 19 (Part II uses these) |
+| `fixtures/corrected/` | A-H on the corrected readings of Section 17 (Part II uses these) |
 | `fixtures/advanced/scenario-I…Q.json` | Part II scenarios: 72 h of 1-minute counters, OTLP traces and logs, change events from all four sources |
 | `fixtures/advanced/variants/` | HTTP/2, ambient waypoint, missing stats, partial and full outlier ejection, latency queueing, three GitOps hazards, authorship ambiguity |
 | `fixtures/agentic/llm-faults.json` | Scenario R: faulty model outputs for your Reasoning fault adapter |
@@ -60,7 +60,7 @@ The company in the challenge, Kolapata Pay Ltd., and every person, service and r
 | R16 Guardrails | Scenario Q (`advanced/scenario-Q.json`, prompt injection) and R (`agentic/llm-faults.json`) |
 | R17 Load balancer | `stack/lb/nginx.conf` template |
 
-Where Section 19 corrects a Part I number, the Part I fixture keeps the original value and adds an `errata` note; `fixtures/corrected/` holds the corrected version.
+Where Section 17 corrects a Part I number, the Part I fixture keeps the original value and adds an `errata` note; `fixtures/corrected/` holds the corrected version.
 
 Judges may run `tools/make_fixtures.py` with another seed and rename identifiers. **Do not hard-code outcomes for record IDs.**
 
@@ -68,7 +68,7 @@ Judges may run `tools/make_fixtures.py` with another seed and rename identifiers
 
 - **A reference solution.** It is kept separate from the student material.
 - **Ground truth for calibration scoring.** It is held by the organisers. Because the generator is public, judges should use a fresh `--seed`.
-- **The official hackathon rulebook.** Sections 15-17 of the statement summarise the rules for this challenge; the organisers' rulebook governs conduct.
+- **The official hackathon rulebook.** Section 15 of the statement gives the deliverables and submission procedure; the organisers' rulebook governs conduct and evaluation.
 
 ## Verifying the repository
 

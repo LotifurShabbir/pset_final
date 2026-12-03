@@ -1,4 +1,4 @@
-# CHA-BAGAN OPS AI agent configuration template (Part II, Section 22: R15, R16).
+# CHA-BAGAN OPS AI agent configuration template (Part II, Section 20: R15, R16).
 # Guardrails must be enforced by your code, not by this file or by a prompt.
 
 reasoning:

@@ -1,4 +1,4 @@
-# Pipeline faults for R7 (Part II, Section 20). Use together with the base stack:
+# Pipeline faults for R7 (Part II, Section 18). Use together with the base stack:
 #   docker compose -f stack/docker-compose.yml -f stack/faults/docker-compose.faults.yml up -d
 #
 # 1. split tail sampler: a second Collector replica with no trace-ID-aware routing.

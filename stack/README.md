@@ -1,7 +1,7 @@
 # Free telemetry stack (Part II)
 
 A free, local observability stack for the advanced track (R7, R9, R13): OpenTelemetry Collector, Prometheus, Loki, Tempo and Grafana.
-It is a reference, not a requirement: any backend per port is acceptable (statement, Section 23).
+It is a reference, not a requirement: any backend per port is acceptable (statement, Section 19).
 
 ```bash
 docker compose -f stack/docker-compose.yml up -d

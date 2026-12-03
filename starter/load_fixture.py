@@ -9,7 +9,7 @@ your work (Sections 5 and 6).
     python starter/load_fixture.py A            # summary of scenario A
     python starter/load_fixture.py advanced/I   # summary of advanced scenario I
     python starter/load_fixture.py variants/http2      # a Part II variant
-    python starter/load_fixture.py corrected/B         # scenario B on the Section 19 readings
+    python starter/load_fixture.py corrected/B         # scenario B on the Section 17 readings
 """
 from __future__ import annotations
 
