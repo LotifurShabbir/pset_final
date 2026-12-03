@@ -6,3 +6,4 @@ fixtures/verbose/
 tsdb-*/
 diagrams/node_modules/
 .DS_Store
+.env
