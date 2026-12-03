@@ -51,4 +51,4 @@ docker run --rm -p 8080:8080 -v "$PWD/stack/lb/nginx.conf:/etc/nginx/nginx.conf:
   --add-host=host.docker.internal:host-gateway nginx:1.27.2-alpine
 ```
 
-Needs roughly 6–8 GB of free RAM with your own platform running alongside. The images are pinned to exact versions.
+Needs roughly 6-8 GB of free RAM with your own platform running alongside. The images are pinned to exact versions.

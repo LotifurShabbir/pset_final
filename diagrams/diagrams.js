@@ -201,3 +201,38 @@ function fig11() {
   return E;
 }
 window.DIAGRAMS.fig11 = fig11;
+
+// ===================== Five stages: Observe → Attribute → Decide → Remediate → Verify =====================
+function stages() {
+  uid = 0; const E = [];
+  const st = [
+    ["Observe", "is the SLO really\nburning?", C.blue],
+    ["Attribute", "which object, field\nand commit?", C.lav],
+    ["Decide", "what is safe,\nwho owns it?", C.cream],
+    ["Remediate", "act once,\nidempotently", C.lav],
+    ["Verify", "did the indicator\nrecover?", C.mint],
+  ];
+  const X = (i) => 40 + i * 420, W = 330, Y = 60, H = 200;
+  st.forEach(([t, sub, c], i) => {
+    E.push(box(X(i), Y, W, H, t + "\n\n" + sub, c, { fs: 26 }));
+    if (i < st.length - 1) E.push(arrow([[X(i) + W, Y + H / 2], [X(i + 1), Y + H / 2]]));
+  });
+  E.push(...dbIcon(X(0) + 14, Y + 12));
+  E.push(...filterIcon(X(1) + 14, Y + 14));
+  E.push(...shieldIcon(X(2) + 14, Y + 14));
+  E.push(...gitIcon(X(3) + 14, Y + 16));
+  E.push(...personIcon(X(4) + 14, Y + 10));
+  // early exits
+  const exits = [[0, "nothing user-visible\n→ no incident"], [1, "evidence too thin\n→ NEEDS_REVIEW"], [2, "a human or a controller\nowns it → escalate"]];
+  exits.forEach(([i, t]) => {
+    E.push(box(X(i), 380, W, 110, t, C.white, { fs: 22, dashed: true }));
+    E.push(arrow([[X(i) + W / 2, Y + H], [X(i) + W / 2, 380]], { dashed: true }));
+  });
+  // verify failure loops back to decide
+  E.push(box(X(3), 380, W + 420, 110, "not recovered → back to Decide\n(cause removed ≠ symptom resolved)", C.rose, { fs: 22, dashed: true }));
+  E.push(arrow([[X(4) + W / 2, Y + H], [X(4) + W / 2, 380]], { dashed: true, color: "#c0392b" }));
+  E.push(arrow([[X(3) + 40, 380], [X(3) + 40, 330], [X(2) + W - 40, 330], [X(2) + W - 40, Y + H]], { dashed: true, color: "#c0392b" }));
+  E.push(text(X(4) + 40, 20, "closed only by a human", 20));
+  return E;
+}
+window.DIAGRAMS.stages = stages;

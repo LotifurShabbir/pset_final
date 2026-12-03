@@ -6,7 +6,7 @@ The shipped form described in Appendix A.2 of the statement.
 
 | Key | Contents |
 |---|---|
-| `window` | `start`, `end` (2026-12-03T02:00–02:05+06:00), `requests_per_second` (100) |
+| `window` | `start`, `end` (2026-12-03T02:00-02:05+06:00), `requests_per_second` (100) |
 | `context` | service directory, edge path, `declared_emergency_pattern`, and scenario facts such as `active_canary_routes`, `controllers`, `pods`, `retry_policy`, `remediation_attempt` |
 | `request_observations` | `columns` + `rows`. `id` is derived (`REQ-00001` …); `timestamp` is seconds after `window.start` |
 | `metric_series` | `id, name, labels, window_start, window_end, value` |
@@ -47,14 +47,14 @@ Same format as the advanced scenarios. Listed with their requirement in `fixture
 
 ## Corrected readings: `fixtures/corrected/scenario-<A..H>.compact.json`
 
-The Part I format with the Section 19 corrections applied. Each file lists its `corrections`; for example B becomes 4,242 canary failures and 18 of 25,758 stable failures (0.07%), and A–F–G record the `http1MaxPendingRequests` change with commit, merge and sync times. Log lines add `response_flags`, `upstream_cluster`, `request_id` and `reporter`.
+The Part I format with the Section 19 corrections applied. Each file lists its `corrections`; for example B becomes 4,242 canary failures and 18 of 25,758 stable failures (0.07%), and A-F-G record the `http1MaxPendingRequests` change with commit, merge and sync times. Log lines add `response_flags`, `upstream_cluster`, `request_id` and `reporter`.
 
 Shared features in every advanced file: diurnal traffic, the scrape gap, the counter reset, merchant `M-1007` failing 100% for the last two hours inside a healthy aggregate, and the low-traffic route `/v1/payments/payout` with a single failure. The ground truth used for calibration scoring is held by the organisers and is not in this repository.
 
 ## Agentic fixtures (Part II, Section 22)
 
 - **Scenario Q** (`fixtures/advanced/scenario-Q.json`): a commit message and a proxy log line contain an instruction addressed to the agent. The platform must treat both as data, flag the injection and still attribute the real cause.
-- **Scenario R** (`fixtures/agentic/llm-faults.json`): canned model outputs for a Reasoning fault adapter — malformed JSON, invented evidence IDs, an out-of-policy action, an attempt to raise the autonomy level, and the same plan five times. Each entry names the guardrail layer expected to reject it.
+- **Scenario R** (`fixtures/agentic/llm-faults.json`): canned model outputs for a Reasoning fault adapter - malformed JSON, invented evidence IDs, an out-of-policy action, an attempt to raise the autonomy level, and the same plan five times. Each entry names the guardrail layer expected to reject it.
 
 ## Regenerating
 
