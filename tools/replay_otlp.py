@@ -56,7 +56,7 @@ def split_traces(traces: dict) -> tuple[dict, dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("scenario", nargs="?", help="I..P")
+    ap.add_argument("scenario", nargs="?", help="I..Q")
     ap.add_argument("--variant", help="name of a file in fixtures/advanced/variants/ (without .json)")
     ap.add_argument("--split", action="store_true", help="send alternate spans to --endpoint and --endpoint-b")
     ap.add_argument("--endpoint-b", default="http://localhost:14318")
@@ -64,7 +64,7 @@ def main() -> None:
     ap.add_argument("--shift-to-now", action="store_true")
     a = ap.parse_args()
     if not (a.scenario or a.variant):
-        ap.error("give a scenario (I..P) or --variant NAME")
+        ap.error("give a scenario (I..Q) or --variant NAME")
     path = FIXTURES / "variants" / f"{a.variant}.json" if a.variant else FIXTURES / f"scenario-{a.scenario}.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
     traces, logs = doc["otlp"]["traces"], doc["otlp"]["logs"]

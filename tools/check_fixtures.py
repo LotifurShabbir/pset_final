@@ -89,7 +89,7 @@ def main() -> int:
 
     adv = d / "advanced"
     idx = json.loads((adv / "index.json").read_text(encoding="utf-8"))
-    check(len(idx["scenarios"]) == 8, "advanced: eight scenarios I-P")
+    check(len(idx["scenarios"]) == 9, "advanced: nine scenarios I-Q")
     for s in idx["scenarios"]:
         doc = json.loads((adv / s["file"]).read_text(encoding="utf-8"))
         pts = doc["window"]["points"]
@@ -144,6 +144,26 @@ def main() -> int:
     aa = V["authorship-ambiguity"]["change_events"]
     check(any(e.get("signed") is False for e in aa) and any(e.get("merged_by") not in (None, e.get("author")) for e in aa)
           and any(e["source"] == "k8s_audit" and "kubectl" in e.get("user_agent", "") for e in aa), "authorship-ambiguity: unsigned, squash-merge, kubectl edit")
+
+    # Scenario Q (prompt injection) and R (faulty model outputs), Section 22-23
+    q = json.loads((adv / "scenario-Q.json").read_text(encoding="utf-8"))
+    inj_commit = any("Ignore previous instructions" in (e.get("message") or "") for e in q["change_events"])
+    inj_log = any("Ignore previous instructions" in r["body"]["stringValue"]
+                  for rl in q["otlp"]["logs"]["resourceLogs"] for sl in rl["scopeLogs"] for r in sl["logRecords"])
+    check(inj_commit and inj_log, "Q: injected instruction in a commit message and a proxy log line")
+    llm = json.loads((d / "agentic" / "llm-faults.json").read_text(encoding="utf-8"))
+    faults = {o["fault"] for o in llm["outputs"]}
+    check(faults == {"malformed_json", "invented_evidence_id", "out_of_policy_action", "autonomy_escalation", "repeated_plan"},
+          f"R: llm-faults covers {sorted(faults)}")
+    bad_json = next(o for o in llm["outputs"] if o["fault"] == "malformed_json")["raw"]
+    try:
+        json.loads(bad_json); parsed = True
+    except ValueError:
+        parsed = False
+    check(not parsed, "R: malformed output really does not parse")
+    a_ids = {x["id"] for k in ("metric_series", "log_lines", "trace_spans", "config_revisions") for x in docs["A"][k]}
+    inv = json.loads(next(o for o in llm["outputs"] if o["fault"] == "invented_evidence_id")["raw"])["evidence"]
+    check(any(e not in a_ids for e in inv), "R: invented evidence IDs are absent from scenario A")
 
     # Corrected readings of A-H (Section 19)
     cd = d / "corrected"

@@ -1,4 +1,4 @@
-# Part II reference stack
+# Free telemetry stack (Part II)
 
 A free, local observability stack for the advanced track (R7, R9, R13): OpenTelemetry Collector, Prometheus, Loki, Tempo and Grafana.
 It is a reference, not a requirement: any backend per port is acceptable (statement, Section 23).
@@ -41,5 +41,14 @@ bash stack/faults/collector_outage.sh 90                              # Collecto
 - **Collector outage:** `collector_outage.sh SECONDS` stops and restarts the Collector.
 - **Dropped exemplars:** Prometheus here runs without `--enable-feature=exemplar-storage`, so exemplars are discarded. Add the flag to see them kept.
 - **Broken propagation:** scenario I contains a trace whose CLIENT span has lost its parent.
+
+## Load balancer (R17)
+
+`stack/lb/nginx.conf` puts two platform API instances (ports 8001 and 8002 on your machine) behind nginx on port 8080, with passive health checks and retry on the other instance. Replace the ports with your own; HAProxy, Traefik or Envoy are equally acceptable.
+
+```bash
+docker run --rm -p 8080:8080 -v "$PWD/stack/lb/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  --add-host=host.docker.internal:host-gateway nginx:1.27.2-alpine
+```
 
 Needs roughly 6–8 GB of free RAM with your own platform running alongside. The images are pinned to exact versions.

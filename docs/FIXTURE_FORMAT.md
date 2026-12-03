@@ -17,7 +17,7 @@ The shipped form described in Appendix A.2 of the statement.
 
 Record counts match Appendix A.3 and are listed in `fixtures/index.json`. `python tools/make_fixtures.py --verbose` also writes the named-field form to `fixtures/verbose/` (not committed; it is large).
 
-## Part II: `fixtures/advanced/scenario-<I..P>.json`
+## Part II: `fixtures/advanced/scenario-<I..Q>.json`
 
 | Key | Contents |
 |---|---|
@@ -50,6 +50,11 @@ Same format as the advanced scenarios. Listed with their requirement in `fixture
 The Part I format with the Section 19 corrections applied. Each file lists its `corrections`; for example B becomes 4,242 canary failures and 18 of 25,758 stable failures (0.07%), and A–F–G record the `http1MaxPendingRequests` change with commit, merge and sync times. Log lines add `response_flags`, `upstream_cluster`, `request_id` and `reporter`.
 
 Shared features in every advanced file: diurnal traffic, the scrape gap, the counter reset, merchant `M-1007` failing 100% for the last two hours inside a healthy aggregate, and the low-traffic route `/v1/payments/payout` with a single failure. The ground truth used for calibration scoring is held by the organisers and is not in this repository.
+
+## Agentic fixtures (Part II, Section 22)
+
+- **Scenario Q** (`fixtures/advanced/scenario-Q.json`): a commit message and a proxy log line contain an instruction addressed to the agent. The platform must treat both as data, flag the injection and still attribute the real cause.
+- **Scenario R** (`fixtures/agentic/llm-faults.json`): canned model outputs for a Reasoning fault adapter — malformed JSON, invented evidence IDs, an out-of-policy action, an attempt to raise the autonomy level, and the same plan five times. Each entry names the guardrail layer expected to reject it.
 
 ## Regenerating
 

@@ -159,3 +159,45 @@ function fig10() {
 }
 
 window.DIAGRAMS = { fig8, fig9, fig10 };
+
+// ===================== Figure 11: Bounded agent, HITL and guardrails =====================
+function fig11() {
+  uid = 0; const E = [];
+  E.push(box(30, 60, 300, 150, "Untrusted inputs\nlogs, commit messages,\nPR text, span attributes", C.blue, { fs: 22 }));
+  E.push(...docIcon(42, 70));
+  E.push(box(30, 290, 300, 150, "Input guardrail\ndata, never instructions;\ninjection flagged", C.cream, { fs: 22 }));
+  E.push(...shieldIcon(42, 300));
+  E.push(arrow([[180, 210], [180, 290]]));
+  // agent loop (2x2)
+  E.push(box(430, 40, 190, 90, "Observe", C.lav)); E.push(box(700, 40, 190, 90, "Plan", C.lav));
+  E.push(box(700, 210, 190, 90, "Act\n(tool call)", C.lav)); E.push(box(430, 210, 190, 90, "Reflect", C.lav));
+  E.push(arrow([[620, 85], [700, 85]])); E.push(arrow([[795, 130], [795, 210]]));
+  E.push(arrow([[700, 255], [620, 255]])); E.push(arrow([[525, 210], [525, 130]]));
+  E.push(...modelIcon(388, 322));
+  E.push(text(432, 320, "agent loop: one model or several roles\n(triage · attribution · planner · critic)", 20));
+  E.push(arrow([[330, 365], [380, 365], [380, 85], [430, 85]]));
+  // guardrails after Act
+  E.push(box(980, 40, 420, 120, "Tool guardrail\nallowlist · schema · least privilege\ndry-run · idempotency key", C.cream, { fs: 20 }));
+  E.push(box(980, 200, 420, 110, "Output guardrail\nJSON schema · evidence IDs exist\nno invented probability", C.cream, { fs: 20 }));
+  E.push(box(980, 350, 420, 110, "Budget guardrail\nsteps · tool calls · tokens · time\nloop detection → escalate", C.cream, { fs: 20 }));
+  E.push(arrow([[890, 255], [935, 255], [935, 100], [980, 100]]));
+  E.push(arrow([[935, 255], [980, 255]]));
+  E.push(arrow([[935, 255], [935, 405], [980, 405]]));
+  // policy + human + execute
+  E.push(box(1480, 40, 300, 120, "Policy: safety chain\n(Figure 10)\nmodel cannot override", C.cream, { fs: 20 }));
+  E.push(...shieldIcon(1492, 50));
+  E.push(arrow([[1400, 100], [1480, 100]]));
+  E.push(box(1480, 220, 300, 160, "Human checkpoint\napprove · edit · reject\ntake over · close", C.mint, { fs: 22 }));
+  E.push(...personIcon(1492, 228));
+  E.push(arrow([[1630, 160], [1630, 220]]));
+  E.push(box(1870, 220, 330, 160, "Executor\n+ audit trail\n+ agent trajectory", C.mint, { fs: 22 }));
+  E.push(...dbIcon(1882, 230));
+  E.push(arrow([[1780, 300], [1870, 300]]));
+  E.push(box(1870, 40, 330, 120, "Autonomy L0–L3\nkill switch → L0", C.white, { fs: 22 }));
+  E.push(arrow([[2035, 160], [2035, 190], [1760, 190], [1760, 220]], { dashed: true }));
+  E.push(box(1480, 450, 720, 80, "budget breach or approval timeout → escalate; never auto-approve", C.rose, { fs: 20, dashed: true }));
+  E.push(arrow([[1630, 380], [1630, 450]], { dashed: true, color: "#c0392b" }));
+  E.push(arrow([[1400, 405], [1440, 405], [1440, 490], [1480, 490]], { dashed: true, color: "#c0392b" }));
+  return E;
+}
+window.DIAGRAMS.fig11 = fig11;

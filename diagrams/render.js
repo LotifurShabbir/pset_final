@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const fs=require('fs');
  p.on('console',m=>console.log('console:',m.text())); p.on('pageerror',e=>console.log('err:',e.message));
  await p.goto('http://127.0.0.1:8765/index.html'); await p.waitForFunction(()=>window.ExcalidrawLib&&window.DIAGRAMS);
  await p.evaluate(()=>document.fonts.load('20px Virgil'));
- for (const name of ['fig8','fig9','fig10']) {
+ for (const name of ['fig8','fig9','fig10','fig11']) {
   const out=await p.evaluate(async(name)=>{
    const L=window.ExcalidrawLib; const els=L.convertToExcalidrawElements(window.DIAGRAMS[name](),{regenerateIds:false});
    const blob=await L.exportToBlob({elements:els,appState:{exportBackground:true,viewBackgroundColor:'#ffffff',exportScale:2},files:null,exportPadding:24,mimeType:'image/png'});
