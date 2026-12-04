@@ -2,16 +2,8 @@
 
 Submit your team through the **Team Submission Form**. The link is in the email sent to your Team Leader.
 
-The Team Leader submits the form once, with:
+**Team Submission Form**
+1. https://forms.gle/T88ztvEnbzEG45xHA (The Team Leader fills it in once.)
 
-1. Team name
-2. Team primary contact (team leader name)
-3. Team leader email
-4. Team GitHub repository (full URL, e.g. `https://github.com/your-team/your-repo`)
-
-## Notes
-
-- Submit the form before Checkpoint 1 (4 December, 4:00 PM).
-- Your repository must be accessible to the judges when requested. A private repository is fine.
-- Do not commit passwords, API keys or other secrets.
-- Code freeze is 5 December, 8:00 AM. No changes after freeze.
+**Note about the submission form:** The submission form will remain open for 24 hours from the official start of the hackathon. Once this 24-hour period has elapsed, the form will automatically close, and no further submissions will be accepted.
+Please ensure that your team submits the form within the designated timeframe. Failure to submit the form before the deadline will result in disqualification from the hackathon.
