@@ -45,7 +45,7 @@ The company in the challenge, Kolapata Pay Ltd., and every person, service and r
 | `diagrams/` | Editable Excalidraw sources and the render pipeline for Figures 8-11 ([README](diagrams/README.md)) |
 | `docs/FIXTURE_FORMAT.md` | Field-by-field description of every fixture |
 | `docs/API.md` | Suggested API for your platform, error handling, and model access (no organiser API is provided) |
-| `docs/SUBMISSION.md` | Deliverables, submission procedure and readiness checklist (statement Section 15) |
+| `docs/SUBMISSION.md` | How to submit (team submission form) |
 | `examples/api/` | Worked request bodies from statement Section 12 |
 | `tests/` | Acceptance test cases for A-H (with corrected values) and I-R, and a checker |
 | `.env.example` | Placeholder settings for a model provider; copy to `.env`, never commit it |
